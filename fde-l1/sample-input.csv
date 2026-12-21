@@ -1,0 +1,4 @@
+transactionId,requestId,accountId,transactionType,amount,currency,sequenceNumber
+TXN-1002,REQ-2,ACC-101,DEBIT,20,USD,2
+TXN-1001,REQ-1,ACC-101,CREDIT,50,USD,1
+TXN-1002,REQ-2-DUP,ACC-101,DEBIT,20,USD,2
