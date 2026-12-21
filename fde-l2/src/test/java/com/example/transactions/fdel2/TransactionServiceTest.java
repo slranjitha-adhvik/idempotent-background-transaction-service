@@ -14,6 +14,7 @@ public final class TransactionServiceTest {
     public static void main(String[] args) {
         outOfOrderRecordsAreAppliedInSequence();
         missingSequenceWaitsUntilGapArrives();
+        acceptanceScenarioRetriesNewAccountSequenceOnce();
         duplicateAndConflictingReplayDoNotRepeatEffect();
         reversalIsAppliedAsDebitAdjustment();
         invalidRecordDoesNotStopBatch();
@@ -54,6 +55,37 @@ public final class TransactionServiceTest {
                 "gap arrival should drain pending sequence");
         check(service.ledger().stream().map(LedgerEntry::transactionId).toList()
                 .equals(List.of("tx-1", "tx-2")), "transactions must process in order");
+    }
+
+    private static void acceptanceScenarioRetriesNewAccountSequenceOnce() {
+        TransactionService service = new TransactionService(2, Map.of("TXN-2005", 1));
+        List<TransactionResult> results = service.processBatch(List.of(
+                transaction("TXN-2002", "REQ-2", 2, "ACC-201", "DEBIT", "40"),
+                transaction("TXN-2001", "REQ-1", 1, "ACC-201", "CREDIT", "100"),
+                transaction("TXN-2002", "REQ-2-DUP", 2, "ACC-201", "DEBIT", "40"),
+                transaction("TXN-2003", "REQ-3", 3, "ACC-201", "CREDIT", "25"),
+                transaction("TXN-2004", "REQ-4", 1, "ACC-202", "DEBIT", "-10"),
+                transaction("TXN-2005", "REQ-5", 1, "ACC-203", "CREDIT", "500")));
+
+        check(results.stream().map(TransactionResult::getStatus).toList().equals(List.of(
+                        TransactionStatus.PROCESSED,
+                        TransactionStatus.PROCESSED,
+                        TransactionStatus.DUPLICATE,
+                        TransactionStatus.PROCESSED,
+                        TransactionStatus.FAILED,
+                        TransactionStatus.PROCESSED)),
+                "acceptance rows should isolate invalid, duplicate, ordered, and retried outcomes");
+        check(results.get(5).getAttempts() == 2,
+                "new account sequence 1 should retry the injected transient failure once");
+        check(service.ledger().stream().map(LedgerEntry::transactionId).toList().equals(List.of(
+                        "TXN-2001", "TXN-2002", "TXN-2003", "TXN-2005")),
+                "acceptance rows should create one effect per processed transaction in order");
+        check(service.balances().get("ACC-201").compareTo(new BigDecimal("85")) == 0,
+                "ordered account transactions should produce the expected final balance");
+        check(service.balances().get("ACC-203").compareTo(new BigDecimal("500")) == 0,
+                "retried transaction should apply its balance effect once");
+        check(service.summary().get(TransactionStatus.DUPLICATE) == 1,
+                "acceptance summary should count the duplicate");
     }
 
     private static void duplicateAndConflictingReplayDoNotRepeatEffect() {
