@@ -1,0 +1,227 @@
+<main class="page-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Transaction Console home">
+      <span class="brand-mark" aria-hidden="true">T</span>
+      <span>Transaction Console</span>
+    </a>
+    <span class="api-indicator"><span class="status-dot"></span> FDE L2 API</span>
+  </header>
+
+  <section class="intro">
+    <p class="eyebrow">TRANSACTION OPERATIONS</p>
+    <h1>Process a batch</h1>
+    <p class="subtitle">Submit transactions in order and inspect their processing results.</p>
+  </section>
+
+  <form class="panel batch-form" (ngSubmit)="submitBatch()">
+    <div class="section-heading">
+      <div>
+        <h2>Batch details</h2>
+        <p>Each row is validated independently by the transaction service.</p>
+      </div>
+      <span class="row-count">{{ transactions().length }} row{{ transactions().length === 1 ? '' : 's' }}</span>
+    </div>
+
+    <div class="transaction-list">
+      @for (transaction of transactions(); track $index) {
+        <fieldset class="transaction-row">
+          <legend>Transaction {{ $index + 1 }}</legend>
+          @if (transactions().length > 1) {
+            <button
+              class="remove-button"
+              type="button"
+              (click)="removeTransaction($index)"
+              [attr.aria-label]="'Remove transaction ' + ($index + 1)"
+            >
+              Remove
+            </button>
+          }
+          <div class="field-grid">
+            <label>
+              Transaction ID
+              <input
+                name="transactionId-{{ $index }}"
+                [(ngModel)]="transaction.transactionId"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label>
+              Request ID
+              <input
+                name="requestId-{{ $index }}"
+                [(ngModel)]="transaction.requestId"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label>
+              Account ID
+              <input
+                name="accountId-{{ $index }}"
+                [(ngModel)]="transaction.accountId"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label>
+              Type
+              <select name="transactionType-{{ $index }}" [(ngModel)]="transaction.transactionType">
+                <option value="CREDIT">Credit</option>
+                <option value="DEBIT">Debit</option>
+                <option value="REVERSAL">Reversal</option>
+              </select>
+            </label>
+            <label>
+              Amount
+              <input
+                name="amount-{{ $index }}"
+                [(ngModel)]="transaction.amount"
+                type="text"
+                inputmode="decimal"
+                placeholder="100.00"
+                required
+              />
+            </label>
+            <label>
+              Currency
+              <input
+                name="currency-{{ $index }}"
+                [(ngModel)]="transaction.currency"
+                maxlength="3"
+                placeholder="USD"
+                required
+              />
+            </label>
+            <label>
+              Sequence number
+              <input
+                name="sequenceNumber-{{ $index }}"
+                [(ngModel)]="transaction.sequenceNumber"
+                inputmode="numeric"
+                placeholder="1"
+                required
+              />
+            </label>
+          </div>
+        </fieldset>
+      }
+    </div>
+
+    <div class="form-actions">
+      <button class="button button-secondary" type="button" (click)="addTransaction()">
+        <span aria-hidden="true">+</span> Add transaction
+      </button>
+      <button class="button button-primary" type="submit" [disabled]="submitting()">
+        @if (submitting()) {
+          Submitting…
+        } @else {
+          Submit batch <span aria-hidden="true">→</span>
+        }
+      </button>
+    </div>
+  </form>
+
+  @if (errorMessage()) {
+    <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+  }
+
+  @if (response(); as result) {
+    <section class="results-section" aria-live="polite">
+      <div class="section-heading results-heading">
+        <div>
+          <p class="eyebrow">LATEST RESPONSE</p>
+          <h2>Processing results</h2>
+        </div>
+        <span class="success-label">Batch received</span>
+      </div>
+
+      <div class="summary-grid">
+        @for (entry of summaryEntries(); track entry[0]) {
+          <article class="summary-card">
+            <span class="summary-value">{{ entry[1] }}</span>
+            <span class="summary-label">{{ entry[0] }}</span>
+          </article>
+        }
+      </div>
+
+      <section class="panel result-panel">
+        <h3>Submitted transactions</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Transaction ID</th>
+                <th scope="col">Request ID</th>
+                <th scope="col">Status</th>
+                <th scope="col">Attempts</th>
+                <th scope="col">Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of result.results; track trackByTransaction($index, item)) {
+                <tr>
+                  <td class="mono">{{ item.transactionId || '—' }}</td>
+                  <td class="mono">{{ item.requestId || '—' }}</td>
+                  <td><span [class]="'status-badge ' + item.status.toLowerCase()">{{ item.status }}</span></td>
+                  <td>{{ item.attempts }}</td>
+                  <td>{{ item.error || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="state-grid">
+        <section class="panel result-panel">
+          <h3>Account balances</h3>
+          @if (balanceEntries(result).length) {
+            <dl class="balance-list">
+              @for (entry of balanceEntries(result); track entry[0]) {
+                <div>
+                  <dt>{{ entry[0] }}</dt>
+                  <dd>{{ entry[1] | number: '1.2-2' }}</dd>
+                </div>
+              }
+            </dl>
+          } @else {
+            <p class="empty-state">No balances recorded yet.</p>
+          }
+        </section>
+
+        <section class="panel result-panel">
+          <h3>Ledger entries <span class="muted-count">{{ result.ledger.length }}</span></h3>
+          @if (result.ledger.length) {
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Account</th>
+                    <th scope="col">Sequence</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Balance after</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of result.ledger; track trackByLedger($index, entry)) {
+                    <tr>
+                      <td class="mono">{{ entry.accountId }}</td>
+                      <td>{{ entry.sequenceNumber }}</td>
+                      <td>{{ entry.transactionType }}</td>
+                      <td>{{ entry.amount | number: '1.2-2' }} {{ entry.currency }}</td>
+                      <td>{{ entry.balanceAfter | number: '1.2-2' }} {{ entry.currency }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="empty-state">No ledger entries returned.</p>
+          }
+        </section>
+      </div>
+    </section>
+  }
+</main>
